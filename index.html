@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Penyetem Gitar</title>
+<meta name="claude:search" content="Penyetem gitar (guitar tuner) berbahasa Indonesia. Membaca nada senar lewat mikrofon dengan jarum penunjuk, dan membunyikan nada contoh untuk keenam senar dalam setelan standar.">
+<style>
+:root{--bg:#f3ead9;--fg:#2c1a10;--card:#fffaf0;--line:#b9976b;--ok:#1d7a4a;--warn:#b4441f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#24150d;--fg:#f6e9d2;--card:#35221a;--line:#8a6a46;--ok:#63d394;--warn:#ff9266;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#24150d;--fg:#f6e9d2;--card:#35221a;--line:#8a6a46;--ok:#63d394;--warn:#ff9266;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:20px 16px}
+h1{font:700 1.6rem Georgia,serif;margin:0 0 12px}
+svg{width:100%;max-width:340px}
+#nada{font:700 4rem Georgia,serif;line-height:1}
+#info{min-height:3em;margin:6px 0}
+.ok{color:var(--ok)}.warn{color:var(--warn)}
+button{font:inherit;color:var(--fg);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--ok)}
+#mic{width:100%;font-weight:700}
+.senar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+small{display:block;opacity:.8}
+</style>
+</head>
+<body>
+<main>
+<h1>Penyetem Gitar</h1>
+<svg viewBox="0 0 200 115" aria-hidden="true">
+<path d="M15 105A85 85 0 0 1 185 105" fill="none" stroke="var(--line)" stroke-width="6"/>
+<path d="M90 20.6A85 85 0 0 1 110 20.6" fill="none" stroke="var(--ok)" stroke-width="12"/>
+<line id="jarum" x1="100" y1="105" x2="100" y2="30" stroke="var(--fg)" stroke-width="3" stroke-linecap="round"/>
+<circle cx="100" cy="105" r="7" fill="var(--fg)"/>
+</svg>
+<div id="nada">–</div>
+<div id="info" aria-live="polite">Nyalakan mikrofon lalu petik satu senar.</div>
+<button id="mic">Nyalakan mikrofon</button>
+<div class="senar" id="senar"></div>
+<div>Tekan senar untuk mendengar nada contoh dan menguncinya. Tekan lagi untuk kembali ke otomatis.</div>
+</main>
+<script>
+const S=[['E',6,82.41],['A',5,110],['D',4,146.83],['G',3,196],['B',2,246.94],['E',1,329.63]];
+const $=i=>document.getElementById(i);
+let ctx,stream,kunci=null,diam=0,riwayat=[];
+const audio=()=>{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();return ctx};
+function petik(f){
+  const c=audio(),r=c.sampleRate,n=r*2,b=c.createBuffer(1,n,r),d=b.getChannelData(0),p=r/f,L=Math.floor(p);
+  for(let h=1;h<=6;h++)for(let i=0;i<n;i++)d[i]+=Math.sin(2*Math.PI*f*h*i/r)*Math.exp(-i/r*(1+h*.6))/(h*h)*.5*Math.min(1,i/200);
+  const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start();diam=Date.now()+2100;
+}
+S.forEach((s,i)=>{
+  const b=document.createElement('button');
+  b.innerHTML=`<b>${s[0]}</b><small>senar ${s[1]}</small>`;
+  b.setAttribute('aria-pressed','false');
+  b.onclick=()=>{
+    kunci=kunci===i?null:i;riwayat=[];
+    [...$('senar').children].forEach((x,j)=>x.setAttribute('aria-pressed',j===kunci));
+    petik(s[2]);
+  };
+  $('senar').append(b);
+});
+function cariNada(x,r){
+  let e=0;for(const v of x)e+=v*v;
+  if(Math.sqrt(e/x.length)<.008)return 0;
+  const min=Math.floor(r/450),max=Math.ceil(r/65),W=x.length-max,d=[1];let jml=0;
+  for(let t=1;t<=max;t++){let s=0;for(let i=0;i<W;i++){const q=x[i]-x[i+t];s+=q*q}jml+=s;d[t]=s*t/jml||1}
+  for(let t=min;t<max;t++)if(d[t]<.15){
+    while(t+1<max&&d[t+1]<d[t])t++;
+    const a=d[t-1],b=d[t],c=d[t+1],g=(a-c)/(2*(a-2*b+c))||0;
+    return r/(t+g);
+  }
+  return 0;
+}
+function tampil(f){
+  const sen=s=>1200*Math.log2(f/s[2]);
+  const s=kunci!==null?S[kunci]:S.reduce((a,b)=>Math.abs(sen(b))<Math.abs(sen(a))?b:a);
+  const c=sen(s),pas=Math.abs(c)<=5;
+  $('jarum').setAttribute('transform',`rotate(${Math.max(-50,Math.min(50,c))*1.7} 100 105)`);
+  $('nada').textContent=s[0];$('nada').className=pas?'ok':'warn';
+  $('info').textContent=`Senar ${s[1]}: ${f.toFixed(1)} Hz (target ${s[2]} Hz). ${pas?'Pas!':c<0?'Terlalu rendah, kencangkan.':'Terlalu tinggi, kendurkan.'}`;
+}
+function mati(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=null;$('mic').textContent='Nyalakan mikrofon';
+}
+$('mic').onclick=async()=>{
+  if(stream){mati();$('info').textContent='Mikrofon mati.';return}
+  $('mic').disabled=true;
+  try{
+    const c=audio();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const an=c.createAnalyser();an.fftSize=4096;
+    c.createMediaStreamSource(stream).connect(an);
+    const x=new Float32Array(4096);
+    $('mic').textContent='Matikan mikrofon';$('info').textContent='Mendengarkan… petik satu senar.';
+    (function ulang(){
+      if(!stream)return;
+      if(Date.now()>diam){
+        an.getFloatTimeDomainData(x);
+        const f=cariNada(x,c.sampleRate);
+        if(f){riwayat.push(f);if(riwayat.length>5)riwayat.shift();tampil([...riwayat].sort((a,b)=>a-b)[riwayat.length>>1])}
+        else riwayat=[];
+      }
+      setTimeout(ulang,90);
+    })();
+  }catch(e){
+    mati();
+    $('info').textContent='Mikrofon tidak bisa dipakai di sini. Coba buka di browser (Chrome) dan izinkan mikrofon, atau setem dengan nada contoh di bawah.';
+  }
+  $('mic').disabled=false;
+};
+</script>
+</body>
+</html>
