@@ -23,6 +23,7 @@ button:focus-visible{outline:3px solid var(--ok)}
 .senar button.pas{border-color:var(--ok);box-shadow:inset 0 0 0 3px var(--ok)}
 #jarum{transition:transform .12s linear;transform-origin:100px 105px}
 #sen{font:700 1.3rem system-ui;font-variant-numeric:tabular-nums}
+select{font:inherit;color:var(--fg);background:var(--card);border:2px solid var(--line);border-radius:10px;padding:8px}
 .kal{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:14px}
 .senar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
 small{display:block;opacity:.8}
@@ -41,7 +42,9 @@ small{display:block;opacity:.8}
 <div id="sen">0 sen</div>
 <div id="info" aria-live="polite">Nyalakan mikrofon lalu petik satu senar.</div>
 <button id="mic">Nyalakan mikrofon</button>
+<label>Setelan <select id="setelan"></select></label>
 <div class="senar" id="senar"></div>
+<p id="maju" aria-live="polite"></p>
 <div>Tekan senar untuk mendengar nada contoh dan menguncinya. Tekan lagi untuk kembali ke otomatis.</div>
 <div class="kal"><button id="kurang" aria-label="Turunkan acuan">−</button><span>Acuan A4 = <b id="a4">440</b> Hz</span><button id="tambah" aria-label="Naikkan acuan">+</button></div>
 </main>
@@ -52,7 +55,7 @@ let ctx,stream,kunci=null,diam=0,riwayat=[],a4=440,halus=null,terakhir=-1,sejak=
 const target=i=>S[i][2]*a4/440;
 try{const v=+localStorage.getItem('a4');if(v>=430&&v<=450)a4=v}catch(e){}
 $('a4').textContent=a4;
-function acuan(d){a4=Math.max(430,Math.min(450,a4+d));$('a4').textContent=a4;reset();try{localStorage.setItem('a4',a4)}catch(e){}[...$('senar').children].forEach(x=>x.classList.remove('pas'))}
+function acuan(d){a4=Math.max(430,Math.min(450,a4+d));$('a4').textContent=a4;reset();try{localStorage.setItem('a4',a4)}catch(e){}[...$('senar').children].forEach(x=>x.classList.remove('pas'));progres()}
 $('kurang').onclick=()=>acuan(-1);$('tambah').onclick=()=>acuan(1);
 function reset(){riwayat=[];halus=null;terakhir=-1;sejak=0}
 const audio=()=>{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();return ctx};
@@ -72,6 +75,26 @@ S.forEach((s,i)=>{
   };
   $('senar').append(b);
 });
+const STEL={'Standar':'E2 A2 D3 G3 B3 E4','Drop D':'D2 A2 D3 G3 B3 E4','Turun setengah':'E♭2 A♭2 D♭3 G♭3 B♭3 E♭4','Turun satu':'D2 G2 C3 F3 A3 D4','Open G':'D2 G2 D3 G3 B3 D4','DADGAD':'D2 A2 D3 G3 A3 D4'};
+const NADA={C:-9,'D♭':-8,D:-7,'E♭':-6,E:-5,F:-4,'G♭':-3,G:-2,'A♭':-1,A:0,'B♭':1,B:2};
+const hz=n=>440*2**((NADA[n.slice(0,-1)]+12*(n.slice(-1)-4))/12);
+function progres(){
+  const n=document.querySelectorAll('#senar .pas').length;
+  $('maju').textContent=n===6?'Semua senar pas. Petik sekali lagi tiap senar untuk memastikan.':`${n} dari 6 senar sudah pas.`;
+}
+function pilih(nama){
+  STEL[nama].split(' ').forEach((n,i)=>{
+    S[i][0]=n.slice(0,-1);S[i][2]=hz(n);
+    const b=$('senar').children[i];b.querySelector('b').textContent=S[i][0];
+    b.classList.remove('pas');b.setAttribute('aria-pressed','false');
+  });
+  kunci=null;reset();progres();
+  try{localStorage.setItem('setelan',nama)}catch(e){}
+}
+for(const nama in STEL)$('setelan').add(new Option(nama,nama));
+$('setelan').onchange=()=>pilih($('setelan').value);
+try{const v=localStorage.getItem('setelan');if(Object.hasOwn(STEL,v))$('setelan').value=v}catch(e){}
+pilih($('setelan').value);
 function cariNada(x,r,lo=65,hi=450){
   const n=x.length;let rata=0,e=0;
   for(const v of x)rata+=v;rata/=n;
@@ -103,9 +126,9 @@ function tampil(f){
   if(i!==terakhir||halus===null||Math.abs(c-halus)>25){halus=c;terakhir=i;sejak=0}
   else halus+=(c-halus)*.3;
   const pas=Math.abs(halus)<=2,b=$('senar').children[i];
-  if(!pas){sejak=0;b.classList.remove('pas')}
+  if(!pas){sejak=0;b.classList.remove('pas');progres()}
   else if(!sejak)sejak=Date.now();
-  else if(Date.now()-sejak>700&&!b.classList.contains('pas')){b.classList.add('pas');if(navigator.vibrate)navigator.vibrate(60)}
+  else if(Date.now()-sejak>700&&!b.classList.contains('pas')){b.classList.add('pas');progres();if(navigator.vibrate)navigator.vibrate(60)}
   $('jarum').style.transform=`rotate(${Math.max(-50,Math.min(50,halus))*1.7}deg)`;
   $('nada').textContent=S[i][0];$('nada').className=pas?'ok':'warn';
   $('sen').textContent=`${halus>0?'+':''}${Math.round(halus)||0} sen`;
