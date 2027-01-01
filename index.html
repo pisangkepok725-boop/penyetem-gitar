@@ -21,7 +21,7 @@ button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
 button:focus-visible{outline:3px solid var(--ok)}
 #mic{width:100%;font-weight:700}
 .senar button.pas{border-color:var(--ok);box-shadow:inset 0 0 0 3px var(--ok)}
-#jarum{transition:transform .12s linear;transform-origin:100px 105px}
+#jarum{transition:transform .06s linear;transform-origin:100px 105px}
 #sen{font:700 1.3rem system-ui;font-variant-numeric:tabular-nums}
 select{font:inherit;color:var(--fg);background:var(--card);border:2px solid var(--line);border-radius:10px;padding:8px}
 .kal{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:14px}
@@ -124,7 +124,7 @@ function tampil(f){
   if(i===null){i=0;for(let j=1;j<6;j++)if(Math.abs(sen(j))<Math.abs(sen(i)))i=j}
   const c=sen(i);
   if(i!==terakhir||halus===null||Math.abs(c-halus)>25){halus=c;terakhir=i;sejak=0}
-  else halus+=(c-halus)*.3;
+  else halus+=(c-halus)*.55;
   const pas=Math.abs(halus)<=2,b=$('senar').children[i];
   if(!pas){sejak=0;b.classList.remove('pas');progres()}
   else if(!sejak)sejak=Date.now();
@@ -145,11 +145,11 @@ $('mic').onclick=async()=>{
   try{
     const c=audio();
     stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    const an=c.createAnalyser();an.fftSize=8192;
+    const an=c.createAnalyser();an.fftSize=4096;
     const hp=c.createBiquadFilter(),lp=c.createBiquadFilter();
     hp.type='highpass';hp.frequency.value=50;lp.type='lowpass';lp.frequency.value=1200;
     c.createMediaStreamSource(stream).connect(hp);hp.connect(lp);lp.connect(an);
-    const x=new Float32Array(8192);reset();
+    const x=new Float32Array(4096);reset();
     $('mic').textContent='Matikan mikrofon';$('info').textContent='Mendengarkan… petik satu senar.';
     (function ulang(){
       if(!stream)return;
@@ -160,11 +160,11 @@ $('mic').onclick=async()=>{
         if(f){
           hening=0;
           if(riwayat.length&&Math.abs(1200*Math.log2(f/riwayat[riwayat.length-1]))>80)riwayat=[];
-          riwayat.push(f);if(riwayat.length>7)riwayat.shift();
+          riwayat.push(f);if(riwayat.length>3)riwayat.shift();
           if(riwayat.length>1)tampil([...riwayat].sort((a,b)=>a-b)[riwayat.length>>1]);
-        }else if(++hening>8)reset();
+        }else if(++hening>16)reset();
       }
-      setTimeout(ulang,60);
+      setTimeout(ulang,30);
     })();
   }catch(e){
     mati();
